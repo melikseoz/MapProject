@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Map Editor</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; color: #eee; }
+
+    #app { display: flex; width: 100%; height: 100%; }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 270px; flex-shrink: 0;
+      background: #1c1c1e; border-right: 1px solid #2e2e2e;
+      display: flex; flex-direction: column;
+    }
+    #sidebar-header { padding: 14px 16px 12px; border-bottom: 1px solid #2e2e2e; }
+    #sidebar-header h1 { font-size: 14px; font-weight: 700; color: #eee; }
+    #sidebar-header p  { font-size: 11px; color: #555; margin-top: 2px; }
+
+    #sidebar-body {
+      flex: 1; overflow-y: auto; padding: 12px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+
+    .section-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+      text-transform: uppercase; color: #555; margin-bottom: 7px;
+    }
+
+    /* ── Basemap strip ── */
+    #basemap-strip {
+      display: flex; align-items: center; gap: 8px;
+      padding: 7px 10px; background: #242426;
+      border: 1px solid #2e2e2e; border-radius: 5px;
+    }
+    #basemap-strip .info { flex: 1; min-width: 0; }
+    #basemap-strip .name { font-size: 12px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #basemap-strip .dims { font-size: 10px; color: #555; margin-top: 1px; }
+    .small-btn {
+      padding: 4px 9px; background: #2a2a2c; border: 1px solid #3a3a3a;
+      border-radius: 3px; color: #888; font-size: 11px; cursor: pointer; white-space: nowrap;
+    }
+    .small-btn:hover { border-color: #666; color: #ccc; }
+
+    /* ── Type cards ── */
+    .type-card {
+      display: flex; align-items: center; gap: 9px;
+      padding: 8px 10px; background: #242426;
+      border: 1px solid #2e2e2e; border-radius: 5px;
+      cursor: pointer; margin-bottom: 5px;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .type-card:hover { background: #2a2a2c; }
+    .type-card.active { border-color: #555; box-shadow: 0 0 0 1px #444 inset; }
+    .type-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .type-name { font-size: 13px; font-weight: 600; color: #ddd; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .type-count { font-size: 11px; color: #555; min-width: 18px; text-align: right; }
+    .type-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .icon-btn { background: none; border: none; color: #555; cursor: pointer; font-size: 13px; padding: 2px 5px; border-radius: 3px; line-height: 1; }
+    .icon-btn:hover { color: #aaa; background: #333; }
+    .icon-btn.del:hover { color: #e05050; }
+
+    #btn-add-type {
+      width: 100%; padding: 7px; background: none;
+      border: 1px dashed #383838; border-radius: 5px;
+      color: #666; cursor: pointer; font-size: 12px; font-weight: 600;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    #btn-add-type:hover { border-color: #666; color: #bbb; }
+
+    /* ── Active banner ── */
+    #active-banner {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px; background: #111;
+      border: 1px solid #2e2e2e; border-radius: 5px;
+      font-size: 12px; color: #777; transition: border-color 0.25s;
+    }
+    #active-banner .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: #333; }
+
+    #mode-row { display: flex; gap: 6px; margin-top: 6px; }
+    .mode-btn {
+      flex: 1; padding: 6px; background: #242426;
+      border: 1px solid #2e2e2e; border-radius: 4px;
+      color: #555; cursor: pointer; font-size: 11px; font-weight: 700;
+      letter-spacing: 0.5px; transition: all 0.12s;
+    }
+    .mode-btn.active { background: #2e2e30; border-color: #666; color: #ddd; }
+
+    /* ── Marker list ── */
+    #marker-list { display: flex; flex-direction: column; gap: 1px; max-height: 200px; overflow-y: auto; }
+    .marker-row {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 7px; border-radius: 4px;
+      font-size: 11px; color: #777; cursor: pointer;
+    }
+    .marker-row:hover { background: #242426; color: #aaa; }
+    .marker-row .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .marker-row .coords { flex: 1; font-variant-numeric: tabular-nums; }
+    .marker-row .del-btn { color: #383838; font-size: 12px; line-height: 1; padding: 1px 3px; }
+    .marker-row:hover .del-btn { color: #e05050; }
+
+    /* ── Footer ── */
+    #sidebar-footer { padding: 10px 12px; border-top: 1px solid #2e2e2e; display: flex; gap: 8px; }
+    .footer-btn { flex: 1; padding: 8px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600; }
+    #btn-export { background: #1a3a1a; color: #5d5; border: 1px solid #2a5a2a; }
+    #btn-export:hover { background: #253a25; }
+    #btn-clear { background: #2a1a1a; color: #d55; border: 1px solid #4a2a2a; }
+    #btn-clear:hover { background: #3a2525; }
+
+    /* ── Map ── */
+    #map { flex: 1; background: #000; }
+    .leaflet-container { background: #000 !important; }
+    .leaflet-control-zoom a { background: #2a2a2a; color: #ccc; border-color: #444; }
+    .leaflet-control-zoom a:hover { background: #3a3a3a; }
+    .leaflet-image-layer { image-rendering: pixelated; }
+    .em-wrap { background: transparent !important; border: none !important; }
+    #map.mode-place { cursor: crosshair; }
+    #map.mode-delete { cursor: not-allowed; }
+
+    /* ── Popup ── */
+    .leaflet-popup-content-wrapper {
+      background: #1c1c1e; border: 1px solid #3a3a3a;
+      border-radius: 5px; box-shadow: 0 4px 16px rgba(0,0,0,0.7);
+      padding: 0; color: #ccc;
+    }
+    .leaflet-popup-tip-container { display: none; }
+    .leaflet-popup-close-button { color: #666 !important; top: 5px !important; right: 7px !important; }
+    .leaflet-popup-close-button:hover { color: #eee !important; }
+    .leaflet-popup-content { margin: 0 !important; width: auto !important; }
+    .ep { padding: 10px 12px; font-size: 12px; }
+    .ep strong { color: #eee; display: block; margin-bottom: 3px; }
+    .ep .coords-line { color: #555; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+    .ep-del { padding: 4px 10px; background: #2a1414; border: 1px solid #6a2a2a; border-radius: 3px; color: #e05050; cursor: pointer; font-size: 11px; font-weight: 600; }
+    .ep-del:hover { background: #3a1a1a; }
+
+    /* ── Startup overlay ── */
+    #startup-overlay {
+      position: fixed; inset: 0; z-index: 3000;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.92);
+      font-family: system-ui, sans-serif;
+    }
+    #startup-box {
+      background: #1c1c1e; border: 1px solid #3a3a3a;
+      border-radius: 10px; padding: 32px 36px; width: 380px;
+      box-shadow: 0 12px 48px rgba(0,0,0,0.9);
+    }
+    #startup-box h2 { font-size: 18px; font-weight: 700; color: #eee; margin-bottom: 6px; }
+    #startup-box .sub { font-size: 12px; color: #555; margin-bottom: 28px; }
+
+    .startup-field { margin-bottom: 18px; }
+    .startup-field .label {
+      font-size: 10px; font-weight: 700; letter-spacing: 1px;
+      text-transform: uppercase; color: #666; margin-bottom: 8px;
+    }
+    .startup-field .label .optional { color: #444; font-weight: 400; text-transform: none; letter-spacing: 0; }
+    .pick-row { display: flex; align-items: center; gap: 10px; }
+    .pick-btn {
+      padding: 7px 14px; background: #252527; border: 1px solid #3a3a3a;
+      border-radius: 4px; color: #aaa; cursor: pointer; font-size: 12px;
+      font-weight: 600; white-space: nowrap; transition: border-color 0.12s, color 0.12s;
+    }
+    .pick-btn:hover { border-color: #666; color: #eee; }
+    .pick-btn.chosen { border-color: #2a5a2a; color: #5d5; background: #1a2a1a; }
+    .pick-name { font-size: 11px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    #btn-start {
+      width: 100%; padding: 11px; margin-top: 8px;
+      background: #1a3a1a; border: 1px solid #2a5a2a;
+      border-radius: 5px; color: #5d5; font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: background 0.12s;
+    }
+    #btn-start:hover:not(:disabled) { background: #253a25; }
+    #btn-start:disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* ── Type modal ── */
+    #modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+      z-index: 2000; display: none; align-items: center; justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+    #modal {
+      background: #1c1c1e; border: 1px solid #3a3a3a; border-radius: 8px;
+      width: 350px; padding: 20px; box-shadow: 0 8px 40px rgba(0,0,0,0.8);
+    }
+    #modal h2 { font-size: 15px; font-weight: 700; color: #eee; margin-bottom: 18px; }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #666; margin-bottom: 5px; }
+    .field input[type="text"] { width: 100%; padding: 8px 10px; background: #111; border: 1px solid #333; border-radius: 4px; color: #eee; font-size: 13px; }
+    .field input[type="text"]:focus { outline: none; border-color: #666; }
+    .field textarea {
+      width: 100%; padding: 8px 10px;
+      background: #111; border: 1px solid #333; border-radius: 4px;
+      color: #eee; font-size: 12px; font-family: inherit;
+      resize: vertical; min-height: 58px; line-height: 1.5;
+    }
+    .field textarea:focus { outline: none; border-color: #666; }
+    .ep-label { font-size: 10px; color: #555; letter-spacing: 0.8px; text-transform: uppercase; display: block; margin-top: 8px; margin-bottom: 4px; }
+    .ep textarea {
+      width: 100%; padding: 5px 7px;
+      background: #111; border: 1px solid #2a2a2a; border-radius: 3px;
+      color: #ccc; font-size: 11px; font-family: inherit;
+      resize: vertical; min-height: 48px; line-height: 1.4;
+    }
+    .ep textarea:focus { outline: none; border-color: #555; }
+    .color-row { display: flex; gap: 10px; align-items: center; }
+    .field input[type="color"] { width: 38px; height: 30px; padding: 2px 3px; border: 1px solid #333; border-radius: 4px; background: #111; cursor: pointer; }
+    .color-hint { font-size: 11px; color: #555; }
+    .upload-row { display: flex; align-items: center; gap: 10px; }
+    .upload-label-btn { padding: 6px 12px; background: #252527; border: 1px solid #3a3a3a; border-radius: 4px; color: #aaa; cursor: pointer; font-size: 12px; white-space: nowrap; }
+    .upload-label-btn:hover { border-color: #666; color: #eee; }
+    .upload-preview { width: 38px; height: 38px; border: 1px solid #333; border-radius: 4px; background: #111; object-fit: contain; display: none; padding: 2px; }
+    .upload-preview.show { display: block; }
+    .upload-fname { font-size: 11px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+    .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+    .modal-btn { padding: 8px 18px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    #modal-cancel { background: #242426; color: #888; }
+    #modal-cancel:hover { background: #2e2e30; color: #ccc; }
+    #modal-save { background: #1a3a1a; color: #5d5; border: 1px solid #2a5a2a; }
+    #modal-save:hover { background: #253a25; }
+
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2e2e2e; border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h1>Map Editor</h1>
+      <p>Define types, then click the map to place markers</p>
+    </div>
+
+    <div id="sidebar-body">
+
+      <!-- Base Map -->
+      <div>
+        <div class="section-label">Base Map</div>
+        <div id="basemap-strip">
+          <div class="info">
+            <div class="name" id="basemap-filename">—</div>
+            <div class="dims" id="basemap-dims"></div>
+          </div>
+          <label class="small-btn" for="basemap-change-file">Change</label>
+          <input type="file" id="basemap-change-file" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+
+      <!-- Types -->
+      <div>
+        <div class="section-label">Marker Types</div>
+        <div id="type-list"></div>
+        <button id="btn-add-type">+ New Type</button>
+      </div>
+
+      <!-- Active + mode -->
+      <div>
+        <div class="section-label">Currently Placing</div>
+        <div id="active-banner">
+          <div class="dot" id="active-dot"></div>
+          <span id="active-name" style="flex:1;">Select a type above</span>
+        </div>
+        <div id="mode-row">
+          <button class="mode-btn active" data-mode="place">✦ Place</button>
+          <button class="mode-btn" data-mode="delete">✕ Delete</button>
+        </div>
+      </div>
+
+      <!-- Placed markers -->
+      <div style="flex:1;display:flex;flex-direction:column;min-height:0;">
+        <div class="section-label">Placed Markers (<span id="marker-count">0</span>)</div>
+        <div id="marker-list"></div>
+      </div>
+
+    </div>
+
+    <div id="sidebar-footer">
+      <button class="footer-btn" id="btn-export">Export JSON</button>
+      <button class="footer-btn" id="btn-clear">Clear All</button>
+    </div>
+  </div>
+
+  <div id="map" class="mode-place"></div>
+</div>
+
+<!-- ── Startup overlay ── -->
+<div id="startup-overlay">
+  <div id="startup-box">
+    <h2>Map Editor</h2>
+    <p class="sub">Load a base map image to get started.</p>
+
+    <div class="startup-field">
+      <div class="label">Base Map Image <span style="color:#633;">&nbsp;required</span></div>
+      <div class="pick-row">
+        <label class="pick-btn" id="btn-pick-basemap" for="startup-basemap-file">Choose image</label>
+        <input type="file" id="startup-basemap-file" accept="image/*" style="display:none;" />
+        <span class="pick-name" id="startup-basemap-name">No file chosen</span>
+      </div>
+    </div>
+
+    <div class="startup-field">
+      <div class="label">Load markers.json <span class="optional">&nbsp;— optional</span></div>
+      <div class="pick-row">
+        <label class="pick-btn" id="btn-pick-json" for="startup-json-file">Choose file</label>
+        <input type="file" id="startup-json-file" accept=".json" style="display:none;" />
+        <span class="pick-name" id="startup-json-name">No file chosen</span>
+      </div>
+    </div>
+
+    <button id="btn-start" disabled>Start Editing</button>
+  </div>
+</div>
+
+<!-- ── Type modal ── -->
+<div id="modal-overlay">
+  <div id="modal">
+    <h2 id="modal-title">New Marker Type</h2>
+    <div class="field">
+      <label>Name</label>
+      <input type="text" id="field-name" placeholder="e.g. Chest, Trap, Door…" maxlength="40" />
+    </div>
+    <div class="field">
+      <label>Marker Color</label>
+      <div class="color-row">
+        <input type="color" id="field-color" value="#f0c040" />
+        <span class="color-hint">Dot color shown on the map</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>Map Icon <span style="color:#444;font-weight:400;">(optional)</span></label>
+      <div class="upload-row">
+        <label class="upload-label-btn" for="field-icon-file">Choose file</label>
+        <input type="file" id="field-icon-file" accept="image/*" style="display:none;" />
+        <img id="preview-icon" class="upload-preview" alt="" />
+        <span class="upload-fname" id="fname-icon">No file</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>Popup Image <span style="color:#444;font-weight:400;">(optional)</span></label>
+      <div class="upload-row">
+        <label class="upload-label-btn" for="field-popup-file">Choose file</label>
+        <input type="file" id="field-popup-file" accept="image/*" style="display:none;" />
+        <img id="preview-popup" class="upload-preview" alt="" />
+        <span class="upload-fname" id="fname-popup">No file</span>
+      </div>
+    </div>
+    <div class="field">
+      <label>Default Description <span style="color:#444;font-weight:400;">(optional — applies to all markers of this type)</span></label>
+      <textarea id="field-desc" placeholder="e.g. A treasure chest containing loot…"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-btn" id="modal-cancel">Cancel</button>
+      <button class="modal-btn" id="modal-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── State ──
+  let mapW = 1000, mapH = 1000;
+  let basemap  = { filename: '', width: 1000, height: 1000 };
+  let types    = [];
+  let markers  = [];
+  let activeTypeId = null;
+  let mode     = 'place';
+
+  const leafletMarkers = new Map();
+
+  // ── Leaflet (no initial overlay) ──
+  const map = L.map('map', { crs: L.CRS.Simple, minZoom: -2, maxZoom: 6 });
+  let imageOverlayLayer = null;
+
+  const uid       = () => Math.random().toString(36).slice(2, 9);
+  const toPixel   = ll  => ({ imgX: Math.round(ll.lng), imgY: Math.round(mapH - ll.lat) });
+  const toLatLng  = (x, y) => [mapH - y, x];
+  const readFile  = f => new Promise(res => { const r = new FileReader(); r.onload = e => res(e.target.result); r.readAsDataURL(f); });
+  const readText  = f => new Promise(res => { const r = new FileReader(); r.onload = e => res(e.target.result); r.readAsText(f); });
+
+  // ── Apply a basemap image (objectURL or dataURL) ──
+  function applyBasemap(url, filename, w, h) {
+    mapW = w; mapH = h;
+    basemap = { filename, width: w, height: h };
+    if (imageOverlayLayer) map.removeLayer(imageOverlayLayer);
+    imageOverlayLayer = L.imageOverlay(url, [[0,0],[mapH,mapW]]).addTo(map);
+    map.fitBounds([[0,0],[mapH,mapW]]);
+    document.getElementById('basemap-filename').textContent = filename;
+    document.getElementById('basemap-dims').textContent = `${w} × ${h} px`;
+  }
+
+  // ── Startup overlay ──
+  let startupImageUrl  = null;
+  let startupImageFile = null;
+  let startupJsonData  = null;
+
+  document.getElementById('startup-basemap-file').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    startupImageFile = file;
+    startupImageUrl  = URL.createObjectURL(file);
+    document.getElementById('startup-basemap-name').textContent = file.name;
+    document.getElementById('btn-pick-basemap').classList.add('chosen');
+    document.getElementById('btn-start').disabled = false;
+  });
+
+  document.getElementById('startup-json-file').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      startupJsonData = JSON.parse(await readText(file));
+      document.getElementById('startup-json-name').textContent = file.name;
+      document.getElementById('btn-pick-json').classList.add('chosen');
+    } catch {
+      alert('Invalid JSON file.');
+    }
+  });
+
+  document.getElementById('btn-start').addEventListener('click', () => {
+    const img = new Image();
+    img.onload = () => {
+      applyBasemap(startupImageUrl, startupImageFile.name, img.naturalWidth, img.naturalHeight);
+      if (startupJsonData) loadFromData(startupJsonData);
+      document.getElementById('startup-overlay').style.display = 'none';
+    };
+    img.src = startupImageUrl;
+  });
+
+  // ── Change basemap mid-session ──
+  document.getElementById('basemap-change-file').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) return;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => applyBasemap(url, file.name, img.naturalWidth, img.naturalHeight);
+    img.src = url;
+  });
+
+  // ── Load state from JSON data ──
+  function loadFromData(data) {
+    types   = data.types   || [];
+    markers = data.markers || [];
+    leafletMarkers.forEach(lm => map.removeLayer(lm));
+    leafletMarkers.clear();
+    markers.forEach(m => buildLeafletMarker(m));
+    renderTypeList();
+    renderMarkerList();
+    if (types.length > 0) setActive(types[0].id);
+  }
+
+  // ── Build Leaflet marker ──
+  function buildLeafletMarker(m) {
+    const type  = types.find(t => t.id === m.typeId);
+    const color = type ? type.color : '#fff';
+
+    const icon = L.divIcon({
+      className: 'em-wrap',
+      html: `<div style="width:14px;height:14px;border-radius:50%;background:${color};border:2px solid rgba(255,255,255,0.35);"></div>`,
+      iconSize: [14,14], iconAnchor: [7,7], popupAnchor: [0,-10],
+    });
+
+    const lm = L.marker(toLatLng(m.imgX, m.imgY), { icon }).addTo(map);
+    lm.on('click', e => {
+      L.DomEvent.stopPropagation(e);
+      if (mode === 'delete') { removeMarker(m.id); return; }
+      const typeName = type ? type.name : 'Unknown';
+      const typeDesc = type ? (type.desc || '') : '';
+      L.popup({ minWidth: 200 })
+        .setLatLng(e.latlng)
+        .setContent(`
+          <div class="ep">
+            <strong>${typeName}</strong>
+            <div class="coords-line">x: ${m.imgX}, y: ${m.imgY}</div>
+            <span class="ep-label">Description</span>
+            <textarea oninput="updateMarkerDesc('${m.id}', this.value)"
+                      placeholder="${typeDesc ? 'Type default: ' + typeDesc : 'Override description…'}"
+            >${m.desc || ''}</textarea>
+            <button class="ep-del" style="margin-top:8px;" onclick="removeMarker('${m.id}')">Remove</button>
+          </div>`)
+        .openOn(map);
+    });
+    leafletMarkers.set(m.id, lm);
+  }
+
+  function removeMarker(id) {
+    markers = markers.filter(m => m.id !== id);
+    const lm = leafletMarkers.get(id);
+    if (lm) { map.removeLayer(lm); leafletMarkers.delete(id); }
+    renderMarkerList();
+    renderCounts();
+  }
+  window.removeMarker = removeMarker;
+
+  function updateMarkerDesc(id, value) {
+    const m = markers.find(m => m.id === id);
+    if (m) m.desc = value.trim() || null;
+  }
+  window.updateMarkerDesc = updateMarkerDesc;
+
+  map.on('click', e => {
+    if (mode !== 'place') return;
+    if (!activeTypeId) {
+      const b = document.getElementById('active-banner');
+      b.style.borderColor = '#8a3030';
+      setTimeout(() => b.style.borderColor = '', 500);
+      return;
+    }
+    const { imgX, imgY } = toPixel(e.latlng);
+    const m = { id: uid(), typeId: activeTypeId, imgX, imgY };
+    markers.push(m);
+    buildLeafletMarker(m);
+    renderMarkerList();
+    renderCounts();
+  });
+
+  function renderTypeList() {
+    const el = document.getElementById('type-list');
+    el.innerHTML = '';
+    types.forEach(t => {
+      const card = document.createElement('div');
+      card.className = 'type-card' + (t.id === activeTypeId ? ' active' : '');
+      card.innerHTML = `
+        <div class="type-dot" style="background:${t.color};"></div>
+        <span class="type-name">${t.name}</span>
+        <span class="type-count" id="tc-${t.id}">0</span>
+        <div class="type-actions">
+          <button class="icon-btn" title="Edit" onclick="openEdit('${t.id}')">✎</button>
+          <button class="icon-btn del" title="Delete" onclick="deleteType('${t.id}')">✕</button>
+        </div>`;
+      card.addEventListener('click', ev => { if (ev.target.closest('.icon-btn')) return; setActive(t.id); });
+      el.appendChild(card);
+    });
+    renderCounts();
+  }
+
+  function renderCounts() {
+    types.forEach(t => {
+      const el = document.getElementById('tc-' + t.id);
+      if (el) el.textContent = markers.filter(m => m.typeId === t.id).length;
+    });
+    document.getElementById('marker-count').textContent = markers.length;
+  }
+
+  function renderMarkerList() {
+    const el = document.getElementById('marker-list');
+    el.innerHTML = '';
+    [...markers].reverse().forEach(m => {
+      const type  = types.find(t => t.id === m.typeId);
+      const color = type ? type.color : '#fff';
+      const name  = type ? type.name  : '?';
+      const row = document.createElement('div');
+      row.className = 'marker-row';
+      row.innerHTML = `
+        <div class="dot" style="background:${color};"></div>
+        <span class="coords">${name} — ${m.imgX}, ${m.imgY}</span>
+        <span class="del-btn" onclick="removeMarker('${m.id}')">✕</span>`;
+      row.addEventListener('click', ev => { if (ev.target.closest('.del-btn')) return; map.panTo(toLatLng(m.imgX, m.imgY)); });
+      el.appendChild(row);
+    });
+    renderCounts();
+  }
+
+  function setActive(id) {
+    activeTypeId = id;
+    const t = types.find(t => t.id === id);
+    document.getElementById('active-dot').style.background = t ? t.color : '#333';
+    document.getElementById('active-name').textContent = t ? t.name : 'None';
+    renderTypeList();
+  }
+
+  function deleteType(id) {
+    if (!confirm('Delete this type and all its markers?')) return;
+    markers.filter(m => m.typeId === id).forEach(m => {
+      const lm = leafletMarkers.get(m.id);
+      if (lm) { map.removeLayer(lm); leafletMarkers.delete(m.id); }
+    });
+    markers = markers.filter(m => m.typeId !== id);
+    types   = types.filter(t => t.id !== id);
+    if (activeTypeId === id) {
+      activeTypeId = null;
+      document.getElementById('active-dot').style.background = '#333';
+      document.getElementById('active-name').textContent = 'Select a type above';
+    }
+    renderTypeList();
+    renderMarkerList();
+  }
+  window.deleteType = deleteType;
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+      const mapEl = document.getElementById('map');
+      mapEl.className = mapEl.className.replace(/mode-\S+/g, '').trim() + ' mode-' + mode;
+    });
+  });
+
+  // ── Type modal ──
+  let editingId = null, pendingIcon = null, pendingPopup = null;
+
+  function openModal(type = null) {
+    editingId    = type ? type.id   : null;
+    pendingIcon  = type ? (type.iconUrl  || null) : null;
+    pendingPopup = type ? (type.popupUrl || null) : null;
+    document.getElementById('modal-title').textContent  = type ? 'Edit Type' : 'New Marker Type';
+    document.getElementById('field-name').value  = type ? type.name  : '';
+    document.getElementById('field-color').value = type ? type.color : '#f0c040';
+    document.getElementById('field-icon-file').value  = '';
+    document.getElementById('field-popup-file').value = '';
+    document.getElementById('field-desc').value = type ? (type.desc || '') : '';
+    setPreview('icon',  type ? type.iconUrl  : null, type ? type.name : null);
+    setPreview('popup', type ? type.popupUrl : null, type ? type.name : null);
+    document.getElementById('modal-overlay').classList.add('open');
+    setTimeout(() => document.getElementById('field-name').focus(), 50);
+  }
+
+  function setPreview(which, url, name) {
+    const img = document.getElementById('preview-' + which);
+    const lbl = document.getElementById('fname-'   + which);
+    if (url) { img.src = url; img.classList.add('show'); lbl.textContent = name || 'current'; }
+    else     { img.classList.remove('show'); lbl.textContent = 'No file'; }
+  }
+
+  function closeModal() { document.getElementById('modal-overlay').classList.remove('open'); }
+
+  document.getElementById('field-icon-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    pendingIcon = await readFile(f); setPreview('icon', pendingIcon, f.name);
+  });
+  document.getElementById('field-popup-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    pendingPopup = await readFile(f); setPreview('popup', pendingPopup, f.name);
+  });
+
+  document.getElementById('modal-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-overlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+
+  document.getElementById('modal-save').addEventListener('click', () => {
+    const name = document.getElementById('field-name').value.trim();
+    if (!name) { document.getElementById('field-name').focus(); return; }
+    const color = document.getElementById('field-color').value;
+    const desc  = document.getElementById('field-desc').value.trim() || null;
+    if (editingId) {
+      const t = types.find(t => t.id === editingId);
+      t.name = name; t.color = color; t.desc = desc;
+      if (pendingIcon)  t.iconUrl  = pendingIcon;
+      if (pendingPopup) t.popupUrl = pendingPopup;
+      markers.filter(m => m.typeId === editingId).forEach(m => {
+        const lm = leafletMarkers.get(m.id);
+        if (lm) { map.removeLayer(lm); leafletMarkers.delete(m.id); }
+        buildLeafletMarker(m);
+      });
+      if (activeTypeId === editingId) setActive(editingId);
+    } else {
+      const t = { id: uid(), name, color, desc, iconUrl: pendingIcon, popupUrl: pendingPopup };
+      types.push(t);
+      if (!activeTypeId) setActive(t.id);
+    }
+    renderTypeList();
+    closeModal();
+  });
+
+  function openEdit(id) { openModal(types.find(t => t.id === id)); }
+  window.openEdit = openEdit;
+
+  document.getElementById('btn-add-type').addEventListener('click', () => openModal());
+
+  // ── Export JSON ──
+  document.getElementById('btn-export').addEventListener('click', async () => {
+    const out = {
+      basemap: { filename: basemap.filename, width: basemap.width, height: basemap.height },
+      types:   types.map(({ id, name, color, desc, iconUrl, popupUrl }) => ({ id, name, color, desc: desc || null, iconUrl: iconUrl || null, popupUrl: popupUrl || null })),
+      markers: markers.map(({ id, typeId, imgX, imgY, desc }) => ({ id, typeId, imgX, imgY, desc: desc || null })),
+    };
+    const json = JSON.stringify(out, null, 2);
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: 'markers.json',
+          types: [{ description: 'JSON file', accept: { 'application/json': ['.json'] } }],
+        });
+        const writable = await handle.createWritable();
+        await writable.write(json);
+        await writable.close();
+      } catch (e) { if (e.name !== 'AbortError') alert('Save failed: ' + e.message); }
+    } else {
+      const a = Object.assign(document.createElement('a'), {
+        href: URL.createObjectURL(new Blob([json], { type: 'application/json' })),
+        download: 'markers.json',
+      });
+      a.click();
+    }
+  });
+
+  // ── Clear all markers ──
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    if (!confirm('Remove all placed markers?')) return;
+    markers.forEach(m => { const lm = leafletMarkers.get(m.id); if (lm) map.removeLayer(lm); });
+    leafletMarkers.clear();
+    markers = [];
+    renderMarkerList();
+  });
+</script>
+</body>
+</html>

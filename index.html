@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Map</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; }
+    #map { width: 100%; height: 100%; background: #000;}
+
+    .leaflet-control-zoom a {
+      background-color: #2a2a2a;
+      color: #ccc;
+      border-color: #444;
+    }
+    .leaflet-control-zoom a:hover {
+      background-color: #3a3a3a;
+      color: #fff;
+    }
+    .leaflet-image-layer {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ── Popup shell ── */
+    .leaflet-popup-content-wrapper {
+      background: #1c1c1e;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.7);
+      padding: 0;
+      overflow: hidden;
+      min-width: 220px;
+      max-width: 260px;
+    }
+    .leaflet-popup-tip-container { display: none; }
+    .leaflet-popup-close-button {
+      color: #888 !important;
+      font-size: 18px !important;
+      top: 6px !important;
+      right: 8px !important;
+      z-index: 10;
+    }
+    .leaflet-popup-close-button:hover { color: #fff !important; }
+    .leaflet-popup-content { margin: 0; width: auto !important; }
+
+    /* ── Popup inner layout ── */
+    .map-popup { display: flex; flex-direction: column; }
+    .map-popup-img {
+      width: 100%;
+      height: 120px;
+      object-fit: contain;
+      display: block;
+      background: #111;
+      padding: 16px;
+    }
+    .map-popup-body { padding: 10px 14px 14px; }
+    .map-popup-category {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #f0c040;
+      margin-bottom: 4px;
+    }
+    .map-popup-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f0f0f0;
+      margin-bottom: 6px;
+      line-height: 1.2;
+    }
+    .map-popup-desc { font-size: 12px; color: #aaa; line-height: 1.5; }
+
+    /* ── Marker icons ── */
+    .chest-icon, .trap-icon, .door-icon {
+      image-rendering: pixelated;
+      filter: drop-shadow(1px 0 0 black)
+              drop-shadow(-1px 0 0 black)
+              drop-shadow(0 1px 0 black)
+              drop-shadow(0 -1px 0 black);
+      cursor: pointer;
+    }
+    .chest-icon {
+      width: 24px; height: 45px;
+      background: url('Images/YellowChest.png') center/contain no-repeat;
+    }
+    .trap-icon {
+      width: 24px; height: 45px;
+      background: url('Images/RedTrap.png') center/contain no-repeat;
+    }
+    .door-icon {
+      width: 24px; height: 45px;
+      background: url('Images/OrangeDoors.png') center/contain no-repeat;
+    }
+
+    /* ── Filter panel ── */
+    #filter-panel {
+      position: fixed;
+      top: 80px;
+      left: 12px;
+      z-index: 1000;
+      background: #1c1c1e;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+      overflow: hidden;
+      min-width: 170px;
+      user-select: none;
+    }
+    #filter-panel-header {
+      padding: 8px 12px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: #666;
+      border-bottom: 1px solid #2e2e2e;
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      transition: background 0.15s;
+      border-bottom: 1px solid #242424;
+    }
+    .filter-row:last-child { border-bottom: none; }
+    .filter-row:hover { background: #2a2a2a; }
+    .filter-row.off { opacity: 0.35; }
+    .filter-icon {
+      width: 20px;
+      height: 20px;
+      image-rendering: pixelated;
+      background-size: contain;
+      background-repeat: no-repeat;
+      background-position: center;
+      flex-shrink: 0;
+    }
+    .filter-icon-chest { background-image: url('Images/YellowChest.png'); }
+    .filter-icon-trap  { background-image: url('Images/RedTrap.png'); }
+    .filter-icon-door  { background-image: url('Images/OrangeDoors.png'); }
+    .filter-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #ddd;
+      flex: 1;
+    }
+    .filter-count {
+      font-size: 11px;
+      color: #555;
+      min-width: 20px;
+      text-align: right;
+    }
+    .filter-toggle {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 2px solid #555;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .filter-row:not(.off) .filter-toggle {
+      background: #444;
+      border-color: #777;
+    }
+    .filter-row:not(.off) .filter-toggle::after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="filter-panel">
+    <div id="filter-panel-header">Markers</div>
+    <div class="filter-row" data-layer="chests">
+      <div class="filter-icon filter-icon-chest"></div>
+      <span class="filter-label">Chests</span>
+      <span class="filter-count" id="count-chests"></span>
+      <div class="filter-toggle"></div>
+    </div>
+    <div class="filter-row" data-layer="traps">
+      <div class="filter-icon filter-icon-trap"></div>
+      <span class="filter-label">Traps</span>
+      <span class="filter-count" id="count-traps"></span>
+      <div class="filter-toggle"></div>
+    </div>
+    <div class="filter-row" data-layer="doors">
+      <div class="filter-icon filter-icon-door"></div>
+      <span class="filter-label">Doors</span>
+      <span class="filter-count" id="count-doors"></span>
+      <div class="filter-toggle"></div>
+    </div>
+  </div>
+
+  <script>
+    const MAP_W = 1000;
+    const MAP_H = 1000;
+
+    const map = L.map('map', {
+      crs: L.CRS.Simple,
+      minZoom: -2,
+      maxZoom: 4,
+    });
+
+    const bounds = [[0, 0], [MAP_H, MAP_W]];
+    L.imageOverlay('Images/MapOne.png', bounds).addTo(map);
+    map.fitBounds(bounds);
+
+    map.attributionControl.addAttribution(
+      'Icons by <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC BY 3.0)'
+    );
+
+    // ── Layer groups ──
+    const layers = {
+      chests: L.layerGroup().addTo(map),
+      traps:  L.layerGroup().addTo(map),
+      doors:  L.layerGroup().addTo(map),
+    };
+
+    // ── Chests (yellow pixels) ──
+    const yellowPixels = [
+      { imgX: 518, imgY:  37 }, { imgX: 478, imgY:  40 }, { imgX: 448, imgY:  42 },
+      { imgX: 461, imgY:  53 }, { imgX: 451, imgY:  60 }, { imgX: 430, imgY:  63 },
+      { imgX: 452, imgY: 108 }, { imgX: 463, imgY: 119 }, { imgX: 439, imgY: 123 },
+      { imgX: 446, imgY: 123 }, { imgX: 441, imgY: 125 }, { imgX: 444, imgY: 125 },
+      { imgX: 439, imgY: 127 }, { imgX: 446, imgY: 127 }, { imgX: 478, imgY: 264 },
+      { imgX: 478, imgY: 266 }, { imgX: 478, imgY: 268 }, { imgX: 478, imgY: 270 },
+      { imgX: 478, imgY: 272 }, { imgX: 478, imgY: 274 }, { imgX: 478, imgY: 276 },
+      { imgX: 478, imgY: 286 }, { imgX: 478, imgY: 287 },
+    ];
+
+    const chestIcon = L.divIcon({
+      className: 'chest-icon',
+      iconSize: [24, 45], iconAnchor: [12, 45], popupAnchor: [0, -48],
+    });
+
+    yellowPixels.forEach((px, i) => {
+      const popupHtml = `
+        <div class="map-popup">
+          <img class="map-popup-img" src="Images/YellowChest.svg" alt="Chest" />
+          <div class="map-popup-body">
+            <div class="map-popup-category">Chest</div>
+            <div class="map-popup-title">Chest #${i + 1}</div>
+            <div class="map-popup-desc">A treasure chest. Add a description here.</div>
+          </div>
+        </div>`;
+      L.marker([MAP_H - px.imgY, px.imgX], { icon: chestIcon })
+        .bindPopup(popupHtml, { maxWidth: 260, minWidth: 220 })
+        .addTo(layers.chests);
+    });
+
+    // ── Traps (red pixels) ──
+    const redPixels = [
+      { imgX: 461, imgY:  50 }, { imgX: 448, imgY:  55 }, { imgX: 461, imgY:  57 },
+      { imgX: 442, imgY:  60 }, { imgX: 466, imgY:  60 }, { imgX: 478, imgY:  92 },
+      { imgX: 441, imgY: 103 }, { imgX: 441, imgY: 105 }, { imgX: 452, imgY: 106 },
+      { imgX: 443, imgY: 113 }, { imgX: 442, imgY: 115 }, { imgX: 442, imgY: 117 },
+      { imgX: 443, imgY: 119 }, { imgX: 478, imgY: 260 }, { imgX: 478, imgY: 280 },
+    ];
+
+    const trapIcon = L.divIcon({
+      className: 'trap-icon',
+      iconSize: [24, 45], iconAnchor: [12, 45], popupAnchor: [0, -48],
+    });
+
+    redPixels.forEach((px, i) => {
+      const popupHtml = `
+        <div class="map-popup">
+          <img class="map-popup-img" src="Images/RedTrap.svg" alt="Trap" />
+          <div class="map-popup-body">
+            <div class="map-popup-category" style="color:#e05050;">Trap</div>
+            <div class="map-popup-title">Trap #${i + 1}</div>
+            <div class="map-popup-desc">A hidden trap. Add a description here.</div>
+          </div>
+        </div>`;
+      L.marker([MAP_H - px.imgY, px.imgX], { icon: trapIcon })
+        .bindPopup(popupHtml, { maxWidth: 260, minWidth: 220 })
+        .addTo(layers.traps);
+    });
+
+    // ── Doors (orange pixels) ──
+    const orangePixels = [
+      { imgX: 478, imgY:  28 }, { imgX: 518, imgY:  29 }, { imgX: 429, imgY:  41 },
+      { imgX: 431, imgY:  65 }, { imgX: 452, imgY: 103 }, { imgX: 478, imgY: 288 },
+    ];
+
+    const doorIcon = L.divIcon({
+      className: 'door-icon',
+      iconSize: [24, 45], iconAnchor: [12, 45], popupAnchor: [0, -48],
+    });
+
+    orangePixels.forEach((px, i) => {
+      const popupHtml = `
+        <div class="map-popup">
+          <img class="map-popup-img" src="Images/OrangeDoors.svg" alt="Door" />
+          <div class="map-popup-body">
+            <div class="map-popup-category" style="color:#ff7000;">Door</div>
+            <div class="map-popup-title">Door #${i + 1}</div>
+            <div class="map-popup-desc">An entrance or exit. Add a description here.</div>
+          </div>
+        </div>`;
+      L.marker([MAP_H - px.imgY, px.imgX], { icon: doorIcon })
+        .bindPopup(popupHtml, { maxWidth: 260, minWidth: 220 })
+        .addTo(layers.doors);
+    });
+
+    // ── Filter panel counts ──
+    document.getElementById('count-chests').textContent = yellowPixels.length;
+    document.getElementById('count-traps').textContent  = redPixels.length;
+    document.getElementById('count-doors').textContent  = orangePixels.length;
+
+    // ── Filter panel toggle logic ──
+    document.querySelectorAll('.filter-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const key = row.dataset.layer;
+        const active = map.hasLayer(layers[key]);
+        if (active) {
+          map.removeLayer(layers[key]);
+          row.classList.add('off');
+        } else {
+          map.addLayer(layers[key]);
+          row.classList.remove('off');
+        }
+      });
+    });
+  </script>
+</body>
+</html>

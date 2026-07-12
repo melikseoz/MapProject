@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Map</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #000; }
+    #map { width: 100%; height: 100%; background: #000; }
+    .leaflet-container { background: #000 !important; }
+
+    .leaflet-control-zoom a { background-color: #2a2a2a; color: #ccc; border-color: #444; }
+    .leaflet-control-zoom a:hover { background-color: #3a3a3a; color: #fff; }
+    .leaflet-image-layer {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ── Popup ── */
+    .leaflet-popup-content-wrapper {
+      background: #1c1c1e;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.7);
+      padding: 0; overflow: hidden;
+      min-width: 220px; max-width: 260px;
+    }
+    .leaflet-popup-tip-container { display: none; }
+    .leaflet-popup-close-button { color: #888 !important; font-size: 18px !important; top: 6px !important; right: 8px !important; z-index: 10; }
+    .leaflet-popup-close-button:hover { color: #fff !important; }
+    .leaflet-popup-content { margin: 0; width: auto !important; }
+
+    .map-popup { display: flex; flex-direction: column; }
+    .map-popup-img {
+      width: 100%; height: 120px;
+      object-fit: contain; display: block;
+      background: #111; padding: 16px;
+    }
+    .map-popup-body { padding: 10px 14px 14px; }
+    .map-popup-category {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 1.2px; text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .map-popup-title { font-size: 15px; font-weight: 700; color: #f0f0f0; margin-bottom: 6px; line-height: 1.2; }
+    .map-popup-desc { font-size: 12px; color: #aaa; line-height: 1.5; }
+
+    /* ── Marker icons ── */
+    .map-marker-icon { image-rendering: pixelated; cursor: pointer; }
+    .map-marker-dot {
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      cursor: pointer;
+    }
+
+    /* ── Filter panel ── */
+    #filter-panel {
+      position: fixed; top: 80px; left: 12px; z-index: 1000;
+      background: #1c1c1e; border: 1px solid #3a3a3a;
+      border-radius: 6px; box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+      overflow: hidden; min-width: 170px; user-select: none;
+    }
+    #filter-panel-header {
+      padding: 8px 12px; font-size: 10px; font-weight: 700;
+      letter-spacing: 1.4px; text-transform: uppercase;
+      color: #666; border-bottom: 1px solid #2e2e2e;
+    }
+    .filter-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; cursor: pointer;
+      transition: background 0.15s;
+      border-bottom: 1px solid #242424;
+    }
+    .filter-row:last-child { border-bottom: none; }
+    .filter-row:hover { background: #2a2a2a; }
+    .filter-row.off { opacity: 0.35; }
+    .filter-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .filter-label { font-size: 13px; font-weight: 600; color: #ddd; flex: 1; }
+    .filter-count { font-size: 11px; color: #555; min-width: 20px; text-align: right; }
+    .filter-toggle {
+      width: 14px; height: 14px; border-radius: 3px;
+      border: 2px solid #555; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .filter-row:not(.off) .filter-toggle { background: #444; border-color: #777; }
+    .filter-row:not(.off) .filter-toggle::after {
+      content: ''; width: 6px; height: 6px; border-radius: 1px; background: #fff;
+    }
+
+    /* ── Load overlay ── */
+    #load-overlay {
+      position: fixed; inset: 0; z-index: 2000;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.85);
+      font-family: system-ui, sans-serif;
+    }
+    #load-box {
+      background: #1c1c1e; border: 1px solid #3a3a3a;
+      border-radius: 8px; padding: 32px 40px;
+      text-align: center; box-shadow: 0 8px 40px rgba(0,0,0,0.8);
+    }
+    #load-box h2 { font-size: 16px; color: #eee; margin-bottom: 8px; }
+    #load-box p  { font-size: 12px; color: #666; margin-bottom: 24px; }
+    .load-btn {
+      display: inline-block; padding: 10px 24px;
+      background: #1a3a1a; border: 1px solid #2a5a2a;
+      border-radius: 5px; color: #5d5; font-size: 14px;
+      font-weight: 600; cursor: pointer;
+    }
+    .load-btn:hover { background: #253a25; }
+    #step2 { display: none; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="filter-panel" style="display:none;">
+    <div id="filter-panel-header">Markers</div>
+  </div>
+  <div id="load-overlay">
+    <div id="load-box">
+      <div id="step1">
+        <h2>Load Map</h2>
+        <p>Select the <code>markers.json</code> exported from the editor.</p>
+        <label class="load-btn" for="json-input">Choose markers.json</label>
+        <input type="file" id="json-input" accept=".json" style="display:none;" />
+      </div>
+      <div id="step2">
+        <h2>Load Base Map</h2>
+        <p id="step2-hint">Select the map image file.</p>
+        <label class="load-btn" for="image-input">Choose image</label>
+        <input type="file" id="image-input" accept="image/*" style="display:none;" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const map = L.map('map', { crs: L.CRS.Simple, minZoom: -2, maxZoom: 4 });
+
+    map.attributionControl.addAttribution(
+      'Icons by <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a> (CC BY 3.0)'
+    );
+
+    let pendingData = null;
+
+    document.getElementById('json-input').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          pendingData = JSON.parse(ev.target.result);
+          // Move to step 2: pick the basemap image
+          const filename = pendingData.basemap ? pendingData.basemap.filename : 'the map image';
+          document.getElementById('step2-hint').textContent = `Select the map image: ${filename}`;
+          document.getElementById('step1').style.display = 'none';
+          document.getElementById('step2').style.display = 'block';
+        } catch {
+          alert('Invalid JSON file.');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('image-input').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file || !pendingData) return;
+      const imageUrl = URL.createObjectURL(file);
+      document.getElementById('load-overlay').style.display = 'none';
+      buildMap(pendingData, imageUrl);
+    });
+
+    function buildMap({ basemap = {}, types = [], markers = [] }, imageUrl) {
+      const mapW = basemap.width  || 1000;
+      const mapH = basemap.height || 1000;
+      const bounds = [[0, 0], [mapH, mapW]];
+      L.imageOverlay(imageUrl, bounds).addTo(map);
+      map.fitBounds(bounds);
+
+      const layerGroups = {};
+      const typeCounts  = {};
+
+      types.forEach(type => {
+        layerGroups[type.id] = L.layerGroup().addTo(map);
+        typeCounts[type.id]  = 0;
+      });
+
+      // Place markers
+      markers.forEach((m, i) => {
+        const type = types.find(t => t.id === m.typeId);
+        if (!type) return;
+
+        typeCounts[type.id]++;
+        const latlng = [mapH - m.imgY, m.imgX];
+
+        // Icon: use uploaded image if available, else a colored dot
+        let icon;
+        if (type.iconUrl) {
+          icon = L.divIcon({
+            className: 'map-marker-icon',
+            html: `<div style="width:24px;height:24px;background:url('${type.iconUrl}') center/contain no-repeat;
+                   filter:drop-shadow(1px 0 0 black) drop-shadow(-1px 0 0 black)
+                          drop-shadow(0 1px 0 black) drop-shadow(0 -1px 0 black);"></div>`,
+            iconSize: [24, 24],
+            iconAnchor: [12, 12],
+            popupAnchor: [0, -16],
+          });
+        } else {
+          icon = L.divIcon({
+            className: '',
+            html: `<div class="map-marker-dot" style="width:14px;height:14px;background:${type.color};"></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7],
+            popupAnchor: [0, -10],
+          });
+        }
+
+        const imgHtml = type.popupUrl
+          ? `<img class="map-popup-img" src="${type.popupUrl}" alt="${type.name}" />`
+          : '';
+
+        const desc = m.desc || type.desc || '';
+
+        const popupHtml = `
+          <div class="map-popup">
+            ${imgHtml}
+            <div class="map-popup-body">
+              <div class="map-popup-category" style="color:${type.color};">${type.name}</div>
+              <div class="map-popup-title">${type.name} #${typeCounts[type.id]}</div>
+              ${desc ? `<div class="map-popup-desc">${desc}</div>` : ''}
+            </div>
+          </div>`;
+
+        L.marker(latlng, { icon })
+          .bindPopup(popupHtml, { maxWidth: 260, minWidth: 220 })
+          .addTo(layerGroups[m.typeId]);
+      });
+
+      // Build filter panel
+      if (types.length > 0) {
+        const panel = document.getElementById('filter-panel');
+        panel.style.display = '';
+
+        types.forEach(type => {
+          const row = document.createElement('div');
+          row.className = 'filter-row';
+          row.dataset.typeId = type.id;
+          row.innerHTML = `
+            <div class="filter-dot" style="background:${type.color};"></div>
+            <span class="filter-label">${type.name}</span>
+            <span class="filter-count">${typeCounts[type.id]}</span>
+            <div class="filter-toggle"></div>`;
+          row.addEventListener('click', () => {
+            const active = map.hasLayer(layerGroups[type.id]);
+            if (active) { map.removeLayer(layerGroups[type.id]); row.classList.add('off'); }
+            else        { map.addLayer(layerGroups[type.id]);    row.classList.remove('off'); }
+          });
+          panel.appendChild(row);
+        });
+      }
+    }
+  </script>
+</body>
+</html>
